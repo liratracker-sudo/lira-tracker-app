@@ -1,0 +1,56 @@
+{
+  "cli": {
+    "version": ">= 12.0.0"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://api.liratracker.com.br",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk2MDc3Nzc2LCJleHAiOjE5NTM3NTc3NzZ9.-XS4t0OWnkIw0vfuvTWTL1YXGONYU69DIfR56DXbPEw",
+        "EXPO_PUBLIC_API_BASE_URL": "https://maps.liratracker.com.br/api/mobile",
+        "EXPO_PUBLIC_MAPTILER_KEY": "fzIQ7tFmnuzeSGQPz0x1",
+        "EXPO_PUBLIC_MAPBOX_TOKEN": "pk.eyJ1IjoiamVmZXJzb25saXJhIiwiYSI6ImNtdnU4YW1hejA1ODcyem9kb2p0bXM1ZmQifQ.9szi9AqIWTN8SPZMYPWJ1A"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://api.liratracker.com.br",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk2MDc3Nzc2LCJleHAiOjE5NTM3NTc3NzZ9.-XS4t0OWnkIw0vfuvTWTL1YXGONYU69DIfR56DXbPEw",
+        "EXPO_PUBLIC_API_BASE_URL": "https://maps.liratracker.com.br/api/mobile",
+        "EXPO_PUBLIC_MAPTILER_KEY": "fzIQ7tFmnuzeSGQPz0x1",
+        "EXPO_PUBLIC_MAPBOX_TOKEN": "pk.eyJ1IjoiamVmZXJzb25saXJhIiwiYSI6ImNtdnU4YW1hejA1ODcyem9kb2p0bXM1ZmQifQ.9szi9AqIWTN8SPZMYPWJ1A"
+      }
+    },
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "ios": {
+        "image": "macos-sequoia-15.6-xcode-26.0"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://api.liratracker.com.br",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk2MDc3Nzc2LCJleHAiOjE5NTM3NTc3NzZ9.-XS4t0OWnkIw0vfuvTWTL1YXGONYU69DIfR56DXbPEw",
+        "EXPO_PUBLIC_API_BASE_URL": "https://maps.liratracker.com.br/api/mobile",
+        "EXPO_PUBLIC_MAPTILER_KEY": "fzIQ7tFmnuzeSGQPz0x1",
+        "EXPO_PUBLIC_MAPBOX_TOKEN": "pk.eyJ1IjoiamVmZXJzb25saXJhIiwiYSI6ImNtdnU4YW1hejA1ODcyem9kb2p0bXM1ZmQifQ.9szi9AqIWTN8SPZMYPWJ1A"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "6845193428"
+      }
+    }
+  }
+}

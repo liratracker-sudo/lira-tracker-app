@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "688915097824",
+    "project_id": "apk-lira",
+    "storage_bucket": "apk-lira.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:688915097824:android:cc67b36d89b9a09adfc885",
+        "android_client_info": {
+          "package_name": "com.liratracker.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA-TKk09j-CjH0KDu6K_6JxFQn_zb4vNyQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:688915097824:android:cc67b36d89b9a09adfc885",
+        "android_client_info": {
+          "package_name": "com.mapsapk"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA-TKk09j-CjH0KDu6K_6JxFQn_zb4vNyQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
