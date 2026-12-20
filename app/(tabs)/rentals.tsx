@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   FlatList,
+  ScrollView,
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
@@ -25,7 +26,7 @@ import {
   Check,
   RotateCcw,
 } from 'lucide-react-native';
-import { COLORS, FONTS, SIZES } from '../../constants/theme';
+import { COLORS, FONTS, SIZES, FONT_SCALE } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { api, RentalItem } from '../../services/api';
 
@@ -225,8 +226,10 @@ export default function RentalsScreen() {
           { paddingTop: Math.max(insets.top, 16) + 8 },
         ]}
       >
-        <Text style={styles.headerTitle}>Locações</Text>
-        <Text style={styles.headerSubtitle}>
+        <Text style={styles.headerTitle} maxFontSizeMultiplier={FONT_SCALE.normal}>
+          Locações
+        </Text>
+        <Text style={styles.headerSubtitle} maxFontSizeMultiplier={FONT_SCALE.normal}>
           Contratos e status de veículos alugados
         </Text>
 
@@ -237,8 +240,12 @@ export default function RentalsScreen() {
             activeOpacity={0.8}
             onPress={() => setFilter('all')}
           >
-            <Text style={styles.summaryStatNumber}>{counts.all}</Text>
-            <Text style={styles.summaryStatLabel}>Total</Text>
+            <Text style={styles.summaryStatNumber} maxFontSizeMultiplier={FONT_SCALE.compact}>
+              {counts.all}
+            </Text>
+            <Text style={styles.summaryStatLabel} numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE.compact}>
+              Total
+            </Text>
           </TouchableOpacity>
 
           <View style={styles.summaryDivider} />
@@ -248,10 +255,15 @@ export default function RentalsScreen() {
             activeOpacity={0.8}
             onPress={() => setFilter('active')}
           >
-            <Text style={[styles.summaryStatNumber, { color: '#10B981' }]}>
+            <Text
+              style={[styles.summaryStatNumber, { color: '#10B981' }]}
+              maxFontSizeMultiplier={FONT_SCALE.compact}
+            >
               {counts.active}
             </Text>
-            <Text style={styles.summaryStatLabel}>Ativas</Text>
+            <Text style={styles.summaryStatLabel} numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE.compact}>
+              Ativas
+            </Text>
           </TouchableOpacity>
 
           <View style={styles.summaryDivider} />
@@ -261,10 +273,15 @@ export default function RentalsScreen() {
             activeOpacity={0.8}
             onPress={() => setFilter('late')}
           >
-            <Text style={[styles.summaryStatNumber, { color: '#EF4444' }]}>
+            <Text
+              style={[styles.summaryStatNumber, { color: '#EF4444' }]}
+              maxFontSizeMultiplier={FONT_SCALE.compact}
+            >
               {counts.late}
             </Text>
-            <Text style={styles.summaryStatLabel}>Atrasadas</Text>
+            <Text style={styles.summaryStatLabel} numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE.compact}>
+              Atrasadas
+            </Text>
           </TouchableOpacity>
 
           <View style={styles.summaryDivider} />
@@ -274,10 +291,15 @@ export default function RentalsScreen() {
             activeOpacity={0.8}
             onPress={() => setFilter('returned')}
           >
-            <Text style={[styles.summaryStatNumber, { color: '#9CA3AF' }]}>
+            <Text
+              style={[styles.summaryStatNumber, { color: '#9CA3AF' }]}
+              maxFontSizeMultiplier={FONT_SCALE.compact}
+            >
               {counts.returned}
             </Text>
-            <Text style={styles.summaryStatLabel}>Devolvidas</Text>
+            <Text style={styles.summaryStatLabel} numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE.compact}>
+              Devolvidas
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -301,7 +323,11 @@ export default function RentalsScreen() {
         </View>
 
         {/* Chips de Filtro */}
-        <View style={styles.filterRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterRow}
+        >
           {(
             [
               { key: 'all', label: 'Todas', count: counts.all },
@@ -328,13 +354,15 @@ export default function RentalsScreen() {
                     isSelected && styles.filterChipTextActive,
                     chip.key === 'late' && isSelected && { color: '#FFFFFF' },
                   ]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={FONT_SCALE.compact}
                 >
                   {chip.label} ({chip.count})
                 </Text>
               </TouchableOpacity>
             );
           })}
-        </View>
+        </ScrollView>
       </View>
 
       {/* ─── Conteúdo ─── */}
@@ -367,7 +395,7 @@ export default function RentalsScreen() {
           renderItem={renderRentalCard}
           contentContainerStyle={[
             styles.listContent,
-            { paddingBottom: insets.bottom + 100 },
+            { paddingBottom: SIZES.screenPaddingBottom },
           ]}
           showsVerticalScrollIndicator={false}
           refreshControl={

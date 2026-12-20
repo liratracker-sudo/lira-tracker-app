@@ -27,7 +27,7 @@ import {
   FileCheck2,
   ExternalLink,
 } from 'lucide-react-native';
-import { COLORS, FONTS, SIZES } from '../../constants/theme';
+import { COLORS, FONTS, SIZES, FONT_SCALE } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { api, Invoice } from '../../services/api';
 import { formatSaoPauloDate } from '../../utils/date';
@@ -379,8 +379,10 @@ export default function InvoicesScreen() {
     <View style={styles.container}>
       {/* Header Escuro com filtros em pílula */}
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
-        <Text style={styles.headerTitle}>Faturas</Text>
-        <Text style={styles.headerSubtitle}>
+        <Text style={styles.headerTitle} maxFontSizeMultiplier={FONT_SCALE.normal}>
+          Faturas
+        </Text>
+        <Text style={styles.headerSubtitle} maxFontSizeMultiplier={FONT_SCALE.normal}>
           Gerencie seus pagamentos e cobranças
         </Text>
 
@@ -408,6 +410,8 @@ export default function InvoicesScreen() {
                     styles.filterPillText,
                     active && styles.filterPillTextActive,
                   ]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={FONT_SCALE.compact}
                 >
                   {chip.label}
                 </Text>
@@ -417,6 +421,8 @@ export default function InvoicesScreen() {
                       styles.filterPillCount,
                       { color: active ? '#111827' : chip.countColor || '#9CA3AF' },
                     ]}
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={FONT_SCALE.compact}
                   >
                     {chip.count}
                   </Text>
@@ -453,7 +459,7 @@ export default function InvoicesScreen() {
           renderItem={renderInvoiceCard}
           contentContainerStyle={[
             styles.listContent,
-            { paddingBottom: SIZES.screenPaddingBottom + insets.bottom },
+            { paddingBottom: SIZES.screenPaddingBottom },
           ]}
           showsVerticalScrollIndicator={false}
           refreshControl={

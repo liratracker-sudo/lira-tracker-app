@@ -2,21 +2,21 @@
   "expo": {
     "name": "Lira Tracker",
     "slug": "lira-tracker",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "liratracker",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "newArchEnabled": false,
     "splash": {
-      "image": "./assets/icon.png",
+      "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0B0B0B"
+      "backgroundColor": "#FFF5F5"
     },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.liratracker.app",
-      "buildNumber": "9",
+      "buildNumber": "14",
       "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
         "NSFaceIDUsageDescription": "O Lira Tracker usa o Face ID para que você entre na sua conta sem digitar a senha.",
@@ -27,11 +27,11 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0B0B0B"
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#FFF5F5"
       },
       "package": "com.liratracker.app",
-      "versionCode": 11,
+      "versionCode": 14,
       "softwareKeyboardLayoutMode": "resize",
       "googleServicesFile": "./google-services.json",
       "permissions": [
@@ -48,8 +48,8 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/logo-lira.png",
-          "color": "#DC2626",
+          "icon": "./assets/logo-lira-tracker.png",
+          "color": "#E30613",
           "defaultChannel": "alerts"
         }
       ],

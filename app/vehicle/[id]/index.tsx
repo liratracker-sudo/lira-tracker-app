@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import Mapbox from '@rnmapbox/maps';
 import { ConfirmDialog, ConfirmDialogType } from '../../../components/ConfirmDialog';
 import { ShareModal } from '../../../components/ShareModal';
@@ -45,8 +46,14 @@ import {
   Compass,
   ShieldCheck,
 } from 'lucide-react-native';
-import { COLORS, FONTS } from '../../../constants/theme';
+import { COLORS, FONTS, FONT_SCALE } from '../../../constants/theme';
 import { useAuth } from '../../../contexts/AuthContext';
+import {
+  VEHICLE_TOP_IMAGES,
+  getVehicleMapImageKey,
+  useVehicleIcons,
+  type VehicleIconType,
+} from '../../../contexts/VehicleIconContext';
 import { api, Vehicle, AnchorInfo, SnapPayload, VehicleMediaResponse } from '../../../services/api';
 import { MapErrorBoundary } from '../../../components/MapErrorBoundary';
 import { VehiclePhotoBox } from '../../../components/VehiclePhotoBox';
@@ -188,6 +195,7 @@ interface MapContentProps {
   cameraRef: React.RefObject<Mapbox.Camera>;
   currentCoordsRef: React.MutableRefObject<[number, number] | null>;
   token: string | null;
+  vehicleIconType: VehicleIconType;
 }
 
 function MapContent({
@@ -199,6 +207,7 @@ function MapContent({
   cameraRef,
   currentCoordsRef,
   token,
+  vehicleIconType,
 }: MapContentProps) {
   const vLat = vehicle?.latitude ?? vehicle?.position?.lat;
   const vLng = vehicle?.longitude ?? vehicle?.position?.lng;
@@ -645,12 +654,8 @@ function MapContent({
         animationDuration={0}
       />
 
-      {/* Ícone PNG do carro (48x48) registrado no Mapbox */}
-      <Mapbox.Images
-        images={{
-          carTop: require('../../../assets/car-top.png'),
-        }}
-      />
+      {/* Sprites superiores dos tipos de veículo registrados no Mapbox */}
+      <Mapbox.Images images={VEHICLE_TOP_IMAGES} />
 
       {/* Rastro azul fino dos últimos 10 pontos */}
       {trailFeature && (
@@ -685,12 +690,12 @@ function MapContent({
         </Mapbox.ShapeSource>
       )}
 
-      {/* Carro com SymbolLayer, iconRotate pelo course e alinhado ao mapa */}
+      {/* Veículo com SymbolLayer, iconRotate pelo course e alinhado ao mapa */}
       <Mapbox.ShapeSource id="carLocationSource" shape={carFeature}>
         <Mapbox.SymbolLayer
           id="carSymbolLayer"
           style={{
-            iconImage: 'carTop',
+            iconImage: getVehicleMapImageKey(vehicleIconType),
             iconSize: 0.5,
             iconRotate: ['get', 'bearing'],
             iconRotationAlignment: 'map',
@@ -711,6 +716,7 @@ export default function VehicleDetailScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token } = useAuth();
+  const { getIcon } = useVehicleIcons();
 
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [anchor, setAnchor] = useState<AnchorInfo>(() => ({
@@ -1135,6 +1141,7 @@ export default function VehicleDetailScreen() {
 
   return (
     <View style={styles.container}>
+      <StatusBar style={mapStyle === Mapbox.StyleURL.SatelliteStreet ? 'light' : 'dark'} />
       {/* ─── Mapa ocupa 100% da tela (position absolute, atrás de tudo) ─── */}
       <View style={StyleSheet.absoluteFillObject}>
         <MapErrorBoundary onReset={() => fetchData(true)}>
@@ -1147,6 +1154,7 @@ export default function VehicleDetailScreen() {
             cameraRef={cameraRef}
             currentCoordsRef={currentCoordsRef}
             token={token}
+            vehicleIconType={getIcon(vehicle.id)}
           />
         </MapErrorBoundary>
 
@@ -1253,15 +1261,19 @@ export default function VehicleDetailScreen() {
           <View style={styles.statsRow}>
             <View style={styles.statCard}>
               <Signal size={18} color={signalColor(s.gsm_level)} />
-              <Text style={styles.statLabel} numberOfLines={1}>Sinal</Text>
-              <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+              <Text style={styles.statLabel} numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE.compact}>
+                Sinal
+              </Text>
+              <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={FONT_SCALE.compact}>
                 {s.gsm_label || signalLabel(s.gsm_level)}
               </Text>
             </View>
             <View style={styles.statCard}>
               <BatteryFull size={18} color={s.battery_percent > 30 ? '#10B981' : '#EF4444'} />
-              <Text style={styles.statLabel} numberOfLines={1}>Bateria</Text>
-              <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+              <Text style={styles.statLabel} numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE.compact}>
+                Bateria
+              </Text>
+              <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={FONT_SCALE.compact}>
                 {s.battery_percent}%
               </Text>
             </View>
@@ -1271,8 +1283,10 @@ export default function VehicleDetailScreen() {
               ) : (
                 <Power size={18} color="#6B7280" />
               )}
-              <Text style={styles.statLabel} numberOfLines={1}>Ignição</Text>
-              <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+              <Text style={styles.statLabel} numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE.compact}>
+                Ignição
+              </Text>
+              <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={FONT_SCALE.compact}>
                 {s.ignition ? 'Ligada' : 'Desligada'}
               </Text>
             </View>
@@ -1291,7 +1305,7 @@ export default function VehicleDetailScreen() {
               ) : (
                 <>
                   <Lock size={16} color="#FFFFFF" />
-                  <Text style={styles.blockBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                  <Text style={styles.blockBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={FONT_SCALE.compact}>
                     Bloquear
                   </Text>
                 </>
@@ -1309,7 +1323,7 @@ export default function VehicleDetailScreen() {
               ) : (
                 <>
                   <Unlock size={16} color={COLORS.black} />
-                  <Text style={styles.unblockBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                  <Text style={styles.unblockBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={FONT_SCALE.compact}>
                     Desbloquear
                   </Text>
                 </>
@@ -1335,7 +1349,8 @@ export default function VehicleDetailScreen() {
                     style={[styles.anchorBtnText, anchor.active && { color: COLORS.primaryDark }]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
-                    minimumFontScale={0.8}
+                    minimumFontScale={0.75}
+                    maxFontSizeMultiplier={FONT_SCALE.compact}
                   >
                     Âncora
                   </Text>
@@ -1356,7 +1371,8 @@ export default function VehicleDetailScreen() {
                 style={styles.secondaryBtnText}
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                minimumFontScale={0.8}
+                minimumFontScale={0.75}
+                maxFontSizeMultiplier={FONT_SCALE.compact}
               >
                 Compartilhar
               </Text>
@@ -1372,7 +1388,8 @@ export default function VehicleDetailScreen() {
                 style={styles.secondaryBtnText}
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                minimumFontScale={0.8}
+                minimumFontScale={0.75}
+                maxFontSizeMultiplier={FONT_SCALE.compact}
               >
                 Ver a rua
               </Text>
@@ -1393,7 +1410,8 @@ export default function VehicleDetailScreen() {
                 style={styles.secondaryBtnText}
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                minimumFontScale={0.8}
+                minimumFontScale={0.75}
+                maxFontSizeMultiplier={FONT_SCALE.compact}
               >
                 Testar rastreador
               </Text>

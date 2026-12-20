@@ -30,6 +30,7 @@ import {
 } from 'lucide-react-native';
 import { COLORS, FONTS, SIZES } from '../../../constants/theme';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useVehicleIcons, VehicleTypeIcon } from '../../../contexts/VehicleIconContext';
 import { api, HistoryPoint, HistoryEvent, Vehicle } from '../../../services/api';
 import { formatSaoPauloTime, formatSaoPauloDate } from '../../../utils/date';
 import { MapErrorBoundary } from '../../../components/MapErrorBoundary';
@@ -106,6 +107,7 @@ export default function HistoryScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token } = useAuth();
+  const { getIcon } = useVehicleIcons();
 
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [points, setPoints] = useState<HistoryPoint[]>([]);
@@ -626,7 +628,11 @@ export default function HistoryScreen() {
                   ]}
                 >
                   <View style={styles.replayVehicleMarker}>
-                    <Car size={16} color={COLORS.onPrimary} />
+                    <VehicleTypeIcon
+                      type={getIcon(vehicle?.id ?? id)}
+                      size={16}
+                      color={COLORS.onPrimary}
+                    />
                   </View>
                 </Mapbox.PointAnnotation>
               )}

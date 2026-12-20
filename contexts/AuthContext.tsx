@@ -14,7 +14,7 @@ import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
-import { api, setOnUnauthorizedCallback, NotificationPrefs } from '../services/api';
+import { api, setOnUnauthorizedCallback, NotificationPrefs, UserProfile, CompanyBrand } from '../services/api';
 
 // ─── Chaves de armazenamento ───────────────────────────────────────────
 export const KEYS = {
@@ -67,6 +67,12 @@ Notifications.setNotificationHandler({
             case 'risk':
               isAllowed = prefs.risk !== false;
               break;
+            case 'geofence':
+              isAllowed = prefs.geofence !== false;
+              break;
+            case 'low_battery':
+              isAllowed = prefs.low_battery !== false;
+              break;
             default:
               isAllowed = true;
           }
@@ -117,7 +123,12 @@ interface AuthContextType {
   setShowBiometricPromptModal: (v: boolean) => void;
   hasActiveRentals: boolean;
   setHasActiveRentals: (v: boolean) => void;
-  refreshProfile: (token?: string) => Promise<any>;
+  rentalsEnabled: boolean;
+  brand: CompanyBrand | null;
+  mapProvider: 'mapbox' | 'google';
+  canBlockVehicles: boolean;
+  profile: UserProfile | null;
+  refreshProfile: (token?: string) => Promise<UserProfile | undefined>;
 
   signIn: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
   signOut: () => Promise<void>;
@@ -131,12 +142,21 @@ interface AuthContextType {
   enableBiometrics: (email?: string, password?: string) => Promise<EnableBiometricResult>;
   disableBiometrics: () => Promise<void>;
   dismissBiometricsPrompt: () => Promise<void>;
+  /** Chamado pela tela principal (tabs) para liberar pop-ups adiados */
+  markMainScreenReady: () => void;
 }
 
 const AuthContext = createContext<AuthContextType>({} as AuthContextType);
 
 let pushRegInFlight: Promise<void> | null = null;
 let lastPushRegAt = 0;
+
+// Pop-ups nativos (permissão de notificação) e o modal de biometria só podem
+// aparecer depois que o usuário chega à tela principal (tabs). Em cima do
+// onboarding / teste do rastreador eles disputam foco com o teclado e, no iOS,
+// deixavam a tela sem responder ao toque.
+let promptsAllowed = false;
+let pendingPushAccessToken: string | null = null;
 
 // Helper para configurar o canal alerts e registrar FCM token na API
 export async function registerPushTokenSafely(accessToken: string) {
@@ -165,6 +185,11 @@ export async function registerPushTokenSafely(accessToken: string) {
     const existing = await Notifications.getPermissionsAsync();
     let finalStatus = existing.status;
     if (finalStatus !== 'granted') {
+      if (!promptsAllowed) {
+        // Ainda fora da tela principal: adia o pedido de permissão
+        pendingPushAccessToken = accessToken;
+        return;
+      }
       const requested = await Notifications.requestPermissionsAsync();
       finalStatus = requested.status;
     }
@@ -233,26 +258,63 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [bioEnabled, setBioEnabled] = useState(false);
   const [showModal, setShowModal]   = useState(false);
   const [hasActiveRentals, setHasActiveRentals] = useState(false);
+  const [rentalsEnabled, setRentalsEnabled] = useState(false);
+  const [brand, setBrand] = useState<CompanyBrand | null>(null);
+  const [mapProvider, setMapProvider] = useState<'mapbox' | 'google'>('mapbox');
+  const [canBlockVehicles, setCanBlockVehicles] = useState(true);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
 
   const sessionRef = React.useRef<Session | null>(null);
   sessionRef.current = session;
 
-  const refreshProfile = useCallback(async (authToken?: string) => {
+  const refreshProfile = useCallback(async (authToken?: string): Promise<UserProfile | undefined> => {
     const t = authToken || sessionRef.current?.access_token;
-    if (!t) return;
+    if (!t) return undefined;
     try {
       const p = await api.getProfile(t);
-      const active = Boolean(p.has_active_rentals);
-      setHasActiveRentals(active);
+      setProfile(p);
+      setHasActiveRentals(Boolean(p.has_active_rentals));
+      setRentalsEnabled(Boolean(p.rentals_enabled ?? p.has_active_rentals));
+      setBrand(p.brand ?? null);
+      setMapProvider(p.map_provider === 'google' ? 'google' : 'mapbox');
+      setCanBlockVehicles(p.can_block_vehicles !== false);
       return p;
     } catch (e) {
+      // Erro temporário de rede não deve esconder menus nem deslogar
       console.warn('[AuthContext] refreshProfile error:', e);
-      setHasActiveRentals(false);
+      return undefined;
     }
   }, []);
 
   // Credenciais mantidas em memória para ativação imediata de biometria pós-login
   const pendingCredentialsRef = React.useRef<{ email: string; password: string } | null>(null);
+  const bioPromptPendingRef = React.useRef(false);
+
+  // Chamado pela tela principal (tabs) ao montar: libera os pop-ups adiados,
+  // um de cada vez (primeiro notificação, depois biometria).
+  const markMainScreenReady = useCallback(() => {
+    if (promptsAllowed) return;
+    promptsAllowed = true;
+    const tokenToRegister = pendingPushAccessToken ?? sessionRef.current?.access_token ?? null;
+    pendingPushAccessToken = null;
+
+    setTimeout(async () => {
+      if (tokenToRegister) {
+        try {
+          await Promise.race([
+            registerPushTokenSafely(tokenToRegister),
+            new Promise((r) => setTimeout(r, 6000)),
+          ]);
+        } catch {}
+      }
+      if (bioPromptPendingRef.current && sessionRef.current) {
+        bioPromptPendingRef.current = false;
+        setTimeout(() => {
+          if (sessionRef.current) setShowModal(true);
+        }, 400);
+      }
+    }, 900);
+  }, []);
 
   // ── Inicialização ──────────────────────────────────────────────────
   useEffect(() => {
@@ -261,8 +323,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Callback para deslogar e limpar sessão local se qualquer chamada à API responder 401
     setOnUnauthorizedCallback(async () => {
       try {
-        await AsyncStorage.removeItem(KEYS.FCM_TOKEN);
+        await AsyncStorage.multiRemove([KEYS.FCM_TOKEN, KEYS.NOTIF_PREFS]);
       } catch {}
+      promptsAllowed = false;
+      pendingPushAccessToken = null;
+      setProfile(null);
+      setBrand(null);
+      setRentalsEnabled(false);
+      setHasActiveRentals(false);
+      setCanBlockVehicles(true);
       setSession(null);
       setUser(null);
     });
@@ -406,9 +475,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             console.warn('[AuthContext] Falha ao sincronizar cofre no login:', e);
           }
         } else if (bioAvailable && !prompted) {
-          setTimeout(() => {
-            if (sessionRef.current) setShowModal(true);
-          }, 900);
+          // Só será exibido quando o usuário chegar à tela principal
+          bioPromptPendingRef.current = true;
         }
       }
     },
@@ -433,12 +501,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           console.warn('[PushToken] Erro ao remover token na API no signOut:', e);
         }
       }
-      await AsyncStorage.removeItem(KEYS.FCM_TOKEN);
+      await AsyncStorage.multiRemove([KEYS.FCM_TOKEN, KEYS.NOTIF_PREFS]);
       // Apaga apenas a sessão local do aparelho sem apagar os dados da biometria
       await supabase.auth.signOut({ scope: 'local' });
     } catch (e) {
       console.warn('[AuthContext] Erro ao efetuar signOut:', e);
     }
+    promptsAllowed = false;
+    pendingPushAccessToken = null;
+    bioPromptPendingRef.current = false;
+    setShowModal(false);
+    setProfile(null);
+    setBrand(null);
+    setRentalsEnabled(false);
+    setHasActiveRentals(false);
+    setCanBlockVehicles(true);
     setSession(null);
     setUser(null);
   }, []);
@@ -597,6 +674,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setShowBiometricPromptModal: setShowModal,
         hasActiveRentals,
         setHasActiveRentals,
+        rentalsEnabled,
+        brand,
+        mapProvider,
+        canBlockVehicles,
+        profile,
         refreshProfile,
         signIn,
         signOut,
@@ -606,6 +688,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         enableBiometrics,
         disableBiometrics,
         dismissBiometricsPrompt,
+        markMainScreenReady,
       }}
     >
       {children}

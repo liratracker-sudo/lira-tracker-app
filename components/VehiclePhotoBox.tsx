@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { COLORS, FONTS } from '../constants/theme';
+import { useVehicleIcons, VehicleTypeIcon } from '../contexts/VehicleIconContext';
 import { api, type Vehicle, type VehicleMediaResponse } from '../services/api';
 import { InAppCameraModal } from './InAppCameraModal';
 
@@ -61,6 +62,8 @@ export function VehiclePhotoBox({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [lastAsset, setLastAsset] = useState<PendingAsset | null>(null);
   const refreshAttemptedForUrl = useRef<string | null>(null);
+  const { getIcon } = useVehicleIcons();
+  const vehicleIconType = getIcon(vehicle.id);
 
   const isCustom = Boolean(vehicle.has_custom_photo || vehicle.image_source === 'custom');
   const isCatalog = vehicle.image_source === 'catalog' && Boolean(vehicle.image_attribution);
@@ -283,7 +286,7 @@ export function VehiclePhotoBox({
             onError={handleImageLoadError}
           />
         ) : (
-          <Car size={iconSize} color="#9CA3AF" />
+          <VehicleTypeIcon type={vehicleIconType} size={iconSize} color="#9CA3AF" />
         )}
 
         {busy ? (
@@ -347,7 +350,7 @@ export function VehiclePhotoBox({
                   resizeMode={isCustom || isCatalog ? 'cover' : 'contain'}
                 />
               ) : (
-                <Car size={48} color="#9CA3AF" />
+                <VehicleTypeIcon type={vehicleIconType} size={48} color="#9CA3AF" />
               )}
               <View style={styles.sourceTag}>
                 <Text style={styles.sourceTagText}>{sourceLabel}</Text>

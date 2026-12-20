@@ -19,10 +19,11 @@ import {
   Dimensions,
   Image,
   BackHandler,
+  Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { COLORS, FONTS } from '../constants/theme';
+import { COLORS, FONTS, FONT_SCALE } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
 import { api, PendingVehicleKm } from '../services/api';
 import { isTrackerTestPostponed } from '../services/trackerTestSession';
@@ -131,7 +132,9 @@ function StepIndicator({ current, total }: { current: number; total: number }) {
         </View>
       </View>
 
-      <Text style={indStyles.label}>{`${current + 1} de ${total}`}</Text>
+      <Text style={indStyles.label} maxFontSizeMultiplier={FONT_SCALE.compact}>
+        {`${current + 1} de ${total}`}
+      </Text>
     </View>
   );
 }
@@ -244,6 +247,26 @@ export default function OnboardingScreen() {
     return () => sub.remove();
   }, []);
 
+  // Teclado: reduz o logo para o card (campo + botão) caber acima do teclado
+  const scrollRef = useRef<ScrollView>(null);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  const scrollToBottomSoon = () => {
+    setTimeout(() => {
+      scrollRef.current?.scrollToEnd({ animated: true });
+    }, 250);
+  };
+
   useEffect(() => {
     Animated.parallel([
       Animated.timing(cardAnim, {
@@ -317,6 +340,7 @@ export default function OnboardingScreen() {
 
   // Transição suave entre etapas
   const handleNextStep = () => {
+    Keyboard.dismiss();
     cardOpacity.setValue(0);
     cardAnim.setValue(30);
     setStepIndex((prev) => prev + 1);
@@ -337,6 +361,7 @@ export default function OnboardingScreen() {
   // Envio final com PUT /api/mobile/profile
   const handleSubmit = async () => {
     if (!token) return;
+    Keyboard.dismiss();
     setSubmitting(true);
 
     try {
@@ -402,22 +427,29 @@ export default function OnboardingScreen() {
       <View style={styles.bgDark} />
       <ThemeWaves />
 
+      <KeyboardAvoidingView
+        style={styles.kav}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
       <ScrollView
+        ref={scrollRef}
+        style={styles.kav}
         contentContainerStyle={[
           styles.scrollContent,
           {
-            paddingTop: Math.max(insets.top, 24) + 16,
-            paddingBottom: Math.max(insets.bottom, 24) + 16,
+            paddingTop: Math.max(insets.top, 24) + (keyboardVisible ? 4 : 16),
+            paddingBottom: keyboardVisible ? 16 : Math.max(insets.bottom, 24) + 16,
           },
         ]}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       >
-        {/* ─── Logo oficial Lira Tracker no topo ─── */}
-        <View style={styles.logoWrap}>
+        {/* ─── Logo oficial Lira Tracker no topo (reduz com teclado aberto) ─── */}
+        <View style={[styles.logoWrap, keyboardVisible && styles.logoWrapSmall]}>
           <Image
-            source={require('../assets/logo-lira.png')}
-            style={styles.logoImage}
+            source={require('../assets/logo-lira-tracker.png')}
+            style={keyboardVisible ? styles.logoImageSmall : styles.logoImage}
             resizeMode="contain"
           />
         </View>
@@ -426,9 +458,6 @@ export default function OnboardingScreen() {
         <StepIndicator current={stepIndex} total={totalSteps} />
 
         {/* ─── Card Branco Arredondado ─── */}
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
           <Animated.View
             style={[
               styles.card,
@@ -438,14 +467,16 @@ export default function OnboardingScreen() {
             {/* ETAPA 1: Apelido / Nome */}
             {currentStep === 'nickname' && (
               <View>
-                <Text style={styles.cardTitle}>
+                <Text style={styles.cardTitle} maxFontSizeMultiplier={FONT_SCALE.normal}>
                   Como você gostaria de ser chamado?
                 </Text>
-                <Text style={styles.cardSubtitle}>
+                <Text style={styles.cardSubtitle} maxFontSizeMultiplier={FONT_SCALE.normal}>
                   Vamos personalizar sua experiência no app.
                 </Text>
 
-                <Text style={styles.inputLabel}>Seu nome ou apelido</Text>
+                <Text style={styles.inputLabel} maxFontSizeMultiplier={FONT_SCALE.normal}>
+                  Seu nome ou apelido
+                </Text>
                 <TextInput
                   style={styles.textInput}
                   placeholder="Ex: João"
@@ -453,10 +484,17 @@ export default function OnboardingScreen() {
                   value={nickname}
                   onChangeText={setNickname}
                   maxLength={30}
+                  maxFontSizeMultiplier={FONT_SCALE.normal}
                   autoCapitalize="words"
-                  autoFocus
+                  returnKeyType="done"
+                  onFocus={scrollToBottomSoon}
+                  onSubmitEditing={() => {
+                    if (!isNicknameValid || submitting) return;
+                    if (isLastStep) handleSubmit();
+                    else handleNextStep();
+                  }}
                 />
-                <Text style={styles.inputHint}>
+                <Text style={styles.inputHint} maxFontSizeMultiplier={FONT_SCALE.compact}>
                   {nickname.trim().length}/30 caracteres (mínimo 2)
                 </Text>
 
@@ -472,7 +510,7 @@ export default function OnboardingScreen() {
                   {submitting ? (
                     <ActivityIndicator size="small" color={COLORS.onPrimary} />
                   ) : (
-                    <Text style={styles.primaryBtnText}>
+                    <Text style={styles.primaryBtnText} maxFontSizeMultiplier={FONT_SCALE.compact}>
                       {isLastStep ? 'Concluir' : 'Continuar'}
                     </Text>
                   )}
@@ -483,10 +521,10 @@ export default function OnboardingScreen() {
             {/* ETAPA 2: Quilometragem dos veículos */}
             {currentStep === 'km' && (
               <View>
-                <Text style={styles.cardTitle}>
+                <Text style={styles.cardTitle} maxFontSizeMultiplier={FONT_SCALE.normal}>
                   Qual a quilometragem atual?
                 </Text>
-                <Text style={styles.cardSubtitle}>
+                <Text style={styles.cardSubtitle} maxFontSizeMultiplier={FONT_SCALE.normal}>
                   Usamos para avisar a hora certa das manutenções.
                 </Text>
 
@@ -524,6 +562,10 @@ export default function OnboardingScreen() {
                             placeholder="0"
                             placeholderTextColor="#9CA3AF"
                             keyboardType="numeric"
+                            returnKeyType="done"
+                            onFocus={() => {
+                              if (pendingVehicles.length <= 2) scrollToBottomSoon();
+                            }}
                             value={currentVal}
                             onChangeText={(t) => {
                               const masked = formatThousandKm(t);
@@ -558,8 +600,8 @@ export default function OnboardingScreen() {
               </View>
             )}
           </Animated.View>
-        </KeyboardAvoidingView>
       </ScrollView>
+      </KeyboardAvoidingView>
 
       {/* Aviso de erro no estilo do app (ConfirmDialog) */}
       <ConfirmDialog
@@ -601,9 +643,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 20,
   },
+  logoWrapSmall: {
+    marginBottom: 8,
+  },
   logoImage: {
     width: 240,
     height: 72,
+  },
+  logoImageSmall: {
+    width: 140,
+    height: 40,
+  },
+  kav: {
+    flex: 1,
   },
   card: {
     backgroundColor: '#FFFFFF',

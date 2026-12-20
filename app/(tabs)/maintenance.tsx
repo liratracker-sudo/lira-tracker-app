@@ -30,8 +30,9 @@ import {
   Car,
   Clock,
 } from 'lucide-react-native';
-import { COLORS, FONTS, SIZES } from '../../constants/theme';
+import { COLORS, FONTS, SIZES, FONT_SCALE } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
+import { useVehicleIcons, VehicleTypeIcon } from '../../contexts/VehicleIconContext';
 import { api, Vehicle, MaintenanceItem, MaintenanceRecord } from '../../services/api';
 
 function getMaintenanceIcon(type: string) {
@@ -59,6 +60,7 @@ function getMaintenanceIconBg(type: string): string {
 export default function MaintenanceScreen() {
   const insets = useSafeAreaInsets();
   const { token, signOut } = useAuth();
+  const { getIcon } = useVehicleIcons();
 
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
@@ -406,8 +408,10 @@ export default function MaintenanceScreen() {
       <View
         style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 10 }]}
       >
-        <Text style={styles.headerTitle}>Manutenção</Text>
-        <Text style={styles.headerSubtitle}>
+        <Text style={styles.headerTitle} maxFontSizeMultiplier={FONT_SCALE.normal}>
+          Manutenção
+        </Text>
+        <Text style={styles.headerSubtitle} maxFontSizeMultiplier={FONT_SCALE.normal}>
           Acompanhe o cuidado do seu veículo
         </Text>
 
@@ -419,8 +423,16 @@ export default function MaintenanceScreen() {
             onPress={() => setSelectorOpen(!selectorOpen)}
           >
             <View style={styles.vehicleSelectorLeft}>
-              <Car size={18} color={COLORS.black} />
-              <Text style={styles.vehicleSelectorText} numberOfLines={1}>
+              <VehicleTypeIcon
+                type={getIcon(selectedVehicle.id)}
+                size={18}
+                color={COLORS.black}
+              />
+              <Text
+                style={styles.vehicleSelectorText}
+                numberOfLines={1}
+                maxFontSizeMultiplier={FONT_SCALE.compact}
+              >
                 {selectedVehicle.plate} ·{' '}
                 {selectedVehicle.odometer_km > 0
                   ? `${selectedVehicle.odometer_km.toLocaleString('pt-BR')} km`
@@ -481,6 +493,10 @@ export default function MaintenanceScreen() {
                 styles.tabButtonText,
                 activeTab === 'plans' && styles.tabButtonTextActive,
               ]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+              maxFontSizeMultiplier={FONT_SCALE.compact}
             >
               Planos {maintenanceItems.length > 0 ? `(${maintenanceItems.length})` : ''}
             </Text>
@@ -496,6 +512,10 @@ export default function MaintenanceScreen() {
                 styles.tabButtonText,
                 activeTab === 'records' && styles.tabButtonTextActive,
               ]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+              maxFontSizeMultiplier={FONT_SCALE.compact}
             >
               Histórico {maintenanceRecords.length > 0 ? `(${maintenanceRecords.length})` : ''}
             </Text>
@@ -533,7 +553,7 @@ export default function MaintenanceScreen() {
           }
           contentContainerStyle={[
             styles.listContent,
-            { paddingBottom: SIZES.screenPaddingBottom + 20 },
+            { paddingBottom: SIZES.screenPaddingBottom + 76 },
           ]}
           showsVerticalScrollIndicator={false}
           refreshControl={
@@ -571,7 +591,7 @@ export default function MaintenanceScreen() {
         <TouchableOpacity
           style={[
             styles.fab,
-            { bottom: SIZES.screenPaddingBottom + 12 },
+            { bottom: 16 },
           ]}
           activeOpacity={0.85}
           onPress={() => setModalNewOpen(true)}

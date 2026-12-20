@@ -4,3 +4,5 @@ dist/
 npm-debug.*
 android/
 ios/
+lira-tracker-app-layout2/
+playstore-assets/

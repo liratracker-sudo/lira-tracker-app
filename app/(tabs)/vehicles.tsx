@@ -10,12 +10,14 @@ import {
   Text,
   StyleSheet,
   FlatList,
+  ScrollView,
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
   TextInput,
   Image,
   Alert,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -37,8 +39,9 @@ import {
   KeyRound,
   Plus,
 } from 'lucide-react-native';
-import { COLORS, FONTS, SIZES } from '../../constants/theme';
+import { COLORS, FONTS, SIZES, FONT_SCALE } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
+import { useVehicleIcons, VehicleTypeIcon } from '../../contexts/VehicleIconContext';
 import { api, Vehicle, VehicleMediaResponse } from '../../services/api';
 import { VehiclePhotoBox } from '../../components/VehiclePhotoBox';
 import { BillingBlockedCard, BillingBlockedInfo } from '../../components/BillingBlockedCard';
@@ -89,7 +92,13 @@ function StatusBadge({ state }: { state: Vehicle['status']['state'] }) {
   return (
     <View style={[badgeStyles.wrap, { backgroundColor: cfg.bg }]}>
       <View style={[badgeStyles.dot, { backgroundColor: cfg.text }]} />
-      <Text style={[badgeStyles.text, { color: cfg.text }]}>{cfg.label}</Text>
+      <Text
+        style={[badgeStyles.text, { color: cfg.text }]}
+        numberOfLines={1}
+        maxFontSizeMultiplier={FONT_SCALE.compact}
+      >
+        {cfg.label}
+      </Text>
     </View>
   );
 }
@@ -136,6 +145,10 @@ function VehicleCard({
   onBlock,
 }: CardProps) {
   const { status: s, position: p } = v;
+  const { getIcon } = useVehicleIcons();
+  const { width: screenWidth } = useWindowDimensions();
+  const compactCard = screenWidth < 365;
+  const iconType = getIcon(v.id);
 
   const address = v.address ?? p?.address;
   const lat = v.latitude ?? p?.lat;
@@ -178,18 +191,35 @@ function VehicleCard({
           <VehiclePhotoBox
             vehicle={v}
             token={token}
-            containerStyle={cardStyles.imgBox}
-            iconSize={40}
+            containerStyle={compactCard ? [cardStyles.imgBox, cardStyles.imgBoxCompact] : cardStyles.imgBox}
+            iconSize={compactCard ? 34 : 40}
             onMediaUpdated={onMediaUpdated}
           />
 
           {/* Coluna de informações à direita */}
           <View style={cardStyles.infoCol}>
-            {/* Título: Placa em destaque */}
-            <Text style={cardStyles.plate}>{v.plate}</Text>
+            {/* Título: Placa em destaque + ícone do tipo de veículo */}
+            <View style={cardStyles.plateRow}>
+              <Text
+                style={cardStyles.plate}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
+                maxFontSizeMultiplier={FONT_SCALE.normal}
+              >
+                {v.plate}
+              </Text>
+              <View style={cardStyles.typeIconPill}>
+                <VehicleTypeIcon type={iconType} size={15} color="#4B5563" />
+              </View>
+            </View>
 
             {/* Subtítulo: title vindo da API (ex: Fiat Toro 2022) — SEM client_name */}
-            <Text style={cardStyles.title} numberOfLines={1}>
+            <Text
+              style={cardStyles.title}
+              numberOfLines={1}
+              maxFontSizeMultiplier={FONT_SCALE.normal}
+            >
               {v.title || v.model}
             </Text>
 
@@ -209,6 +239,7 @@ function VehicleCard({
                 style={cardStyles.addressText}
                 numberOfLines={2}
                 ellipsizeMode="tail"
+                maxFontSizeMultiplier={FONT_SCALE.normal}
               >
                 {displayAddress}
               </Text>
@@ -222,7 +253,11 @@ function VehicleCard({
             {v.current_driver && (
               <View style={cardStyles.metaRow}>
                 <User size={13} color="#4B5563" />
-                <Text style={cardStyles.driverText} numberOfLines={1}>
+                <Text
+                  style={cardStyles.driverText}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={FONT_SCALE.normal}
+                >
                   {v.current_driver.formatted}
                 </Text>
               </View>
@@ -244,6 +279,7 @@ function VehicleCard({
                     v.current_rental.late && cardStyles.rentalTextLate,
                   ]}
                   numberOfLines={1}
+                  maxFontSizeMultiplier={FONT_SCALE.normal}
                 >
                   {v.current_rental.formatted}
                 </Text>
@@ -252,12 +288,18 @@ function VehicleCard({
           </View>
         )}
 
-        {/* ── Linha de 5 Caixinhas de Telemetria (idêntica à imagem) ── */}
+        {/* ── Linha de 5 Caixinhas de Telemetria ── */}
         <View style={cardStyles.telemetryRow}>
           {/* 1. Sinal */}
           <View style={cardStyles.telemetryBox}>
             <SignalBars level={s.gsm_level} />
-            <Text style={cardStyles.telemetryText} numberOfLines={1}>
+            <Text
+              style={cardStyles.telemetryText}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.72}
+              maxFontSizeMultiplier={FONT_SCALE.compact}
+            >
               {s.gsm_label || 'Sem sinal'}
             </Text>
           </View>
@@ -265,7 +307,13 @@ function VehicleCard({
           {/* 2. Bateria */}
           <View style={cardStyles.telemetryBox}>
             <BatteryFull size={15} color="#10B981" />
-            <Text style={cardStyles.telemetryText} numberOfLines={1}>
+            <Text
+              style={cardStyles.telemetryText}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.72}
+              maxFontSizeMultiplier={FONT_SCALE.compact}
+            >
               {s.battery_percent}%
             </Text>
           </View>
@@ -273,7 +321,13 @@ function VehicleCard({
           {/* 3. Odômetro com ícone Gauge e texto odometer_label da API */}
           <View style={cardStyles.telemetryBox}>
             <Gauge size={15} color="#374151" />
-            <Text style={cardStyles.telemetryText} numberOfLines={1}>
+            <Text
+              style={cardStyles.telemetryText}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.72}
+              maxFontSizeMultiplier={FONT_SCALE.compact}
+            >
               {v.odometer_label}
             </Text>
           </View>
@@ -281,7 +335,13 @@ function VehicleCard({
           {/* 4. Velocidade com ícone Gauge */}
           <View style={cardStyles.telemetryBox}>
             <Gauge size={15} color="#374151" />
-            <Text style={cardStyles.telemetryText} numberOfLines={1}>
+            <Text
+              style={cardStyles.telemetryText}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.72}
+              maxFontSizeMultiplier={FONT_SCALE.compact}
+            >
               {p.speed_kmh} km/h
             </Text>
           </View>
@@ -289,21 +349,35 @@ function VehicleCard({
           {/* 5. Tempo */}
           <View style={cardStyles.telemetryBox}>
             <Clock size={15} color="#6B7280" />
-            <Text style={cardStyles.telemetryText} numberOfLines={1}>
+            <Text
+              style={cardStyles.telemetryText}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.72}
+              maxFontSizeMultiplier={FONT_SCALE.compact}
+            >
               {formatAge(s.position_age_sec)}
             </Text>
           </View>
         </View>
 
-        {/* ── Botões de Ação (Mapa, Histórico, Bloquear em Amarelo) ── */}
+        {/* ── Botões de Ação (Mapa, Histórico, Bloquear) ── */}
         <View style={cardStyles.actionsRow}>
           <TouchableOpacity
             style={cardStyles.actionBtnDefault}
             activeOpacity={0.75}
             onPress={onMap}
           >
-            <Map size={16} color="#111827" />
-            <Text style={cardStyles.actionBtnText}>Mapa</Text>
+            <Map size={15} color="#111827" style={{ flexShrink: 0 }} />
+            <Text
+              style={cardStyles.actionBtnText}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              maxFontSizeMultiplier={FONT_SCALE.compact}
+            >
+              Mapa
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -311,8 +385,16 @@ function VehicleCard({
             activeOpacity={0.75}
             onPress={onHistory}
           >
-            <BarChart2 size={16} color="#111827" />
-            <Text style={cardStyles.actionBtnText}>Histórico</Text>
+            <BarChart2 size={15} color="#111827" style={{ flexShrink: 0 }} />
+            <Text
+              style={cardStyles.actionBtnText}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              maxFontSizeMultiplier={FONT_SCALE.compact}
+            >
+              Histórico
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -324,15 +406,19 @@ function VehicleCard({
             onPress={onBlock}
           >
             {s.blocked ? (
-              <Unlock size={16} color="#FFFFFF" />
+              <Unlock size={15} color="#FFFFFF" style={{ flexShrink: 0 }} />
             ) : (
-              <Lock size={16} color={COLORS.onPrimary} />
+              <Lock size={15} color={COLORS.onPrimary} style={{ flexShrink: 0 }} />
             )}
             <Text
               style={[
                 cardStyles.actionBtnBlockText,
                 s.blocked && { color: '#FFFFFF' },
               ]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              maxFontSizeMultiplier={FONT_SCALE.compact}
             >
               {s.blocked ? 'Desbloquear' : 'Bloquear'}
             </Text>
@@ -363,10 +449,15 @@ const cardStyles = StyleSheet.create({
     marginBottom: 14,
   },
   imgBox: {
-    width: 105,
+    width: 100,
     height: 75,
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
+  },
+  imgBoxCompact: {
+    width: 84,
+    height: 66,
   },
   img: {
     width: '100%',
@@ -374,12 +465,29 @@ const cardStyles = StyleSheet.create({
   },
   infoCol: {
     flex: 1,
+    minWidth: 0,
+  },
+  plateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    minWidth: 0,
   },
   plate: {
     fontFamily: FONTS.bold,
-    fontSize: 21,
+    fontSize: 20,
+    lineHeight: 25,
     color: '#111827',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
+    flexShrink: 1,
+  },
+  typeIconPill: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    backgroundColor: '#F3F4F6',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   title: {
     fontFamily: FONTS.medium,
@@ -448,21 +556,25 @@ const cardStyles = StyleSheet.create({
   },
   telemetryBox: {
     flex: 1,
-    height: 52,
+    minWidth: 0,
+    minHeight: 52,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E5E7EB',
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 2,
+    paddingVertical: 6,
+    paddingHorizontal: 3,
     gap: 4,
   },
   telemetryText: {
     fontFamily: FONTS.medium,
     fontSize: 10,
+    lineHeight: 13,
     color: '#1F2937',
     textAlign: 'center',
+    width: '100%',
   },
   actionsRow: {
     flexDirection: 'row',
@@ -470,28 +582,33 @@ const cardStyles = StyleSheet.create({
   },
   actionBtnDefault: {
     flex: 1,
-    height: 44,
+    minWidth: 0,
+    minHeight: 44,
+    paddingHorizontal: 6,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#F3F4F6',
     borderRadius: 12,
-    gap: 6,
+    gap: 5,
   },
   actionBtnText: {
     fontFamily: FONTS.semiBold,
     fontSize: 13,
     color: '#111827',
+    flexShrink: 1,
   },
   actionBtnBlock: {
     flex: 1.15,
-    height: 44,
+    minWidth: 0,
+    minHeight: 44,
+    paddingHorizontal: 6,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: COLORS.primary,
     borderRadius: 12,
-    gap: 6,
+    gap: 5,
   },
   actionBtnBlocked: {
     backgroundColor: '#16A34A',
@@ -500,6 +617,7 @@ const cardStyles = StyleSheet.create({
     fontFamily: FONTS.bold,
     fontSize: 13,
     color: COLORS.onPrimary,
+    flexShrink: 1,
   },
 });
 
@@ -520,6 +638,8 @@ function FilterChip({ label, count, active, onPress }: ChipProps) {
     >
       <Text
         style={[chipStyles.text, active && chipStyles.textActive]}
+        numberOfLines={1}
+        maxFontSizeMultiplier={FONT_SCALE.compact}
       >{`${label} ${count}`}</Text>
     </TouchableOpacity>
   );
@@ -723,10 +843,20 @@ export default function VehiclesScreen() {
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 6 }]}>
         <View style={styles.headerTopRow}>
           <View style={styles.greetingWrap}>
-            <Text style={styles.greetingTitle}>
+            <Text
+              style={styles.greetingTitle}
+              numberOfLines={2}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+              maxFontSizeMultiplier={FONT_SCALE.normal}
+            >
               {greeting ? greeting : `Olá, ${userName}`}
             </Text>
-            <Text style={styles.greetingSubtitle}>
+            <Text
+              style={styles.greetingSubtitle}
+              numberOfLines={2}
+              maxFontSizeMultiplier={FONT_SCALE.normal}
+            >
               Acompanhe seus veículos em tempo real.
             </Text>
           </View>
@@ -764,7 +894,15 @@ export default function VehiclesScreen() {
 
       {/* ─── Linha de Título: "Meus veículos" + Botão "+ Adicionar" ─── */}
       <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionTitle}>Meus veículos</Text>
+        <Text
+          style={styles.sectionTitle}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.78}
+          maxFontSizeMultiplier={FONT_SCALE.normal}
+        >
+          Meus veículos
+        </Text>
 
         <View style={styles.sectionActions}>
           <TouchableOpacity
@@ -788,29 +926,41 @@ export default function VehiclesScreen() {
             onPress={() => router.push('/onboarding' as any)}
           >
             <Plus size={15} color={COLORS.onPrimary} strokeWidth={2.5} />
-            <Text style={styles.addBtnText}>Adicionar</Text>
+            <Text
+              style={styles.addBtnText}
+              numberOfLines={1}
+              maxFontSizeMultiplier={FONT_SCALE.compact}
+            >
+              Adicionar
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* ─── Chips de Filtro ─── */}
-      <View style={styles.chipsWrap}>
-        {(
-          [
-            { key: 'all',     label: 'Todos' },
-            { key: 'moving',  label: 'Movendo' },
-            { key: 'stopped', label: 'Parados' },
-            { key: 'offline', label: 'Offline' },
-          ] as { key: FilterKey; label: string }[]
-        ).map(({ key, label }) => (
-          <FilterChip
-            key={key}
-            label={label}
-            count={counts[key]}
-            active={filter === key}
-            onPress={() => setFilter(key)}
-          />
-        ))}
+      {/* ─── Chips de Filtro (rolagem horizontal para nunca cortar) ─── */}
+      <View style={styles.chipsOuter}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipsWrap}
+        >
+          {(
+            [
+              { key: 'all',     label: 'Todos' },
+              { key: 'moving',  label: 'Movendo' },
+              { key: 'stopped', label: 'Parados' },
+              { key: 'offline', label: 'Offline' },
+            ] as { key: FilterKey; label: string }[]
+          ).map(({ key, label }) => (
+            <FilterChip
+              key={key}
+              label={label}
+              count={counts[key]}
+              active={filter === key}
+              onPress={() => setFilter(key)}
+            />
+          ))}
+        </ScrollView>
       </View>
 
       {/* ─── Lista ─── */}
@@ -879,7 +1029,7 @@ export default function VehiclesScreen() {
           )}
           contentContainerStyle={[
             styles.list,
-            { paddingBottom: SIZES.screenPaddingBottom + 20 },
+            { paddingBottom: SIZES.screenPaddingBottom },
           ]}
           ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
           showsVerticalScrollIndicator={false}
@@ -941,6 +1091,7 @@ const styles = StyleSheet.create({
   },
   greetingWrap: {
     flex: 1,
+    minWidth: 0,
     paddingRight: 12,
   },
   greetingTitle: {
@@ -952,6 +1103,7 @@ const styles = StyleSheet.create({
   greetingSubtitle: {
     fontFamily: FONTS.regular,
     fontSize: 13,
+    lineHeight: 18,
     color: '#9CA3AF',
     marginTop: 2,
   },
@@ -985,18 +1137,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    gap: 10,
+    paddingHorizontal: 16,
     paddingTop: 18,
     paddingBottom: 10,
   },
   sectionTitle: {
+    flex: 1,
+    minWidth: 0,
     fontFamily: FONTS.bold,
     fontSize: 22,
+    lineHeight: 28,
     color: '#111827',
   },
   sectionActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0,
     gap: 8,
   },
   searchIconBtn: {
@@ -1012,7 +1169,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: COLORS.primary,
     borderRadius: 20,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     gap: 4,
     shadowColor: COLORS.primary,
@@ -1026,11 +1183,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: COLORS.onPrimary,
   },
+  chipsOuter: {
+    paddingBottom: 12,
+  },
   chipsWrap: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 20,
-    paddingBottom: 12,
+    paddingHorizontal: 16,
   },
   list: {
     paddingHorizontal: 16,

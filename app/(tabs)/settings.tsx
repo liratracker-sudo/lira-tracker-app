@@ -7,9 +7,11 @@ import {
   TouchableOpacity,
   Switch,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import { ConfirmDialog, ConfirmDialogType } from '../../components/ConfirmDialog';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Key,
@@ -24,10 +26,19 @@ import {
   Check,
   Send,
   BatteryMedium,
+  Car,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react-native';
-import { COLORS, FONTS, SIZES } from '../../constants/theme';
+import { COLORS, FONTS, SIZES, FONT_SCALE } from '../../constants/theme';
 import { useAuth, KEYS } from '../../contexts/AuthContext';
-import { api, NotificationPrefs } from '../../services/api';
+import {
+  VEHICLE_ICON_OPTIONS,
+  getVehicleIconLabel,
+  useVehicleIcons,
+  VehicleTypeIcon,
+} from '../../contexts/VehicleIconContext';
+import { api, NotificationPrefs, Vehicle } from '../../services/api';
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
@@ -44,6 +55,10 @@ export default function SettingsScreen() {
   const [signingOut, setSigningOut] = useState(false);
   const [loadingPrefs, setLoadingPrefs] = useState(true);
   const [testingPush, setTestingPush] = useState(false);
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [loadingVehicles, setLoadingVehicles] = useState(true);
+  const [expandedVehicleId, setExpandedVehicleId] = useState<string | null>(null);
+  const { getIcon, setIcon } = useVehicleIcons();
   const [confirmDialog, setConfirmDialog] = useState<{
     visible: boolean;
     type: ConfirmDialogType;
@@ -84,10 +99,13 @@ export default function SettingsScreen() {
           ignition_on: false,
           ignition_off: false,
           speed: false,
-          power: false,
+          power: true,
           maintenance: false,
           anchor: false,
           risk: false,
+          geofence: false,
+          low_battery: true,
+          speed_limit_kmh: 80,
         });
       }
     } finally {
@@ -108,18 +126,43 @@ export default function SettingsScreen() {
     fetchPrefs();
   }, [fetchPrefs]);
 
+  const fetchVehiclesList = useCallback(async () => {
+    if (!token) return;
+    try {
+      setLoadingVehicles(true);
+      const list = await api.getVehicles(token);
+      setVehicles(list);
+      if (list.length === 1) {
+        setExpandedVehicleId(String(list[0].id));
+      }
+    } catch {
+      // Mantém lista atual se falhar momentaneamente
+    } finally {
+      setLoadingVehicles(false);
+    }
+  }, [token]);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchVehiclesList();
+    }, [fetchVehiclesList])
+  );
+
   // Ao mudar um botão, envia PUT só com aquele campo, ex: {"speed": false}
   // Usa a resposta para atualizar a tela; se der erro, volta o botão e avisa "Não foi possível salvar"
-  const togglePref = async (key: keyof NotificationPrefs) => {
+  const togglePref = async (key: Exclude<keyof NotificationPrefs, 'speed_limit_kmh'>) => {
     if (!token) return;
-    const basePrefs = prefs ?? {
+    const basePrefs: NotificationPrefs = prefs ?? {
       ignition_on: false,
       ignition_off: false,
       speed: false,
-      power: false,
+      power: true,
       maintenance: false,
       anchor: false,
       risk: false,
+      geofence: false,
+      low_battery: true,
+      speed_limit_kmh: 80,
     };
     const oldVal = basePrefs[key];
     const nextVal = !oldVal;
@@ -129,23 +172,9 @@ export default function SettingsScreen() {
     setPrefs(optimistic);
 
     try {
-      const response = await api.updateNotificationPrefs(token, { [key]: nextVal });
-      const root = response?.data ?? response?.preferences ?? response;
-      if (typeof root === 'object' && root !== null) {
-        const updated: NotificationPrefs = {
-          ignition_on: root.ignition_on !== undefined ? Boolean(root.ignition_on) : optimistic.ignition_on,
-          ignition_off: root.ignition_off !== undefined ? Boolean(root.ignition_off) : optimistic.ignition_off,
-          speed: (root.speed ?? root.overspeed) !== undefined ? Boolean(root.speed ?? root.overspeed) : optimistic.speed,
-          power: (root.power ?? root.power_cut) !== undefined ? Boolean(root.power ?? root.power_cut) : optimistic.power,
-          maintenance: root.maintenance !== undefined ? Boolean(root.maintenance) : optimistic.maintenance,
-          anchor: root.anchor !== undefined ? Boolean(root.anchor) : optimistic.anchor,
-          risk: root.risk !== undefined ? Boolean(root.risk) : optimistic.risk,
-        };
-        setPrefs(updated);
-        await AsyncStorage.setItem(KEYS.NOTIF_PREFS, JSON.stringify(updated)).catch(() => {});
-      } else {
-        await AsyncStorage.setItem(KEYS.NOTIF_PREFS, JSON.stringify(optimistic)).catch(() => {});
-      }
+      const updated = await api.updateNotificationPrefs(token, { [key]: nextVal });
+      setPrefs(updated);
+      await AsyncStorage.setItem(KEYS.NOTIF_PREFS, JSON.stringify(updated)).catch(() => {});
     } catch {
       // Se der erro, volta o botão e avisa "Não foi possível salvar"
       const reverted: NotificationPrefs = { ...basePrefs, [key]: oldVal };
@@ -253,7 +282,7 @@ export default function SettingsScreen() {
   };
 
   const notifItems: Array<{
-    key: keyof NotificationPrefs;
+    key: Exclude<keyof NotificationPrefs, 'speed_limit_kmh'>;
     label: string;
     icon: React.ReactNode;
   }> = [
@@ -300,14 +329,18 @@ export default function SettingsScreen() {
       <View
         style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 10 }]}
       >
-        <Text style={styles.headerTitle}>Ajustes</Text>
-        <Text style={styles.headerSubtitle}>Personalize sua experiência</Text>
+        <Text style={styles.headerTitle} maxFontSizeMultiplier={FONT_SCALE.normal}>
+          Ajustes
+        </Text>
+        <Text style={styles.headerSubtitle} maxFontSizeMultiplier={FONT_SCALE.normal}>
+          Personalize sua experiência
+        </Text>
       </View>
 
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: SIZES.screenPaddingBottom + 20 + insets.bottom },
+          { paddingBottom: SIZES.screenPaddingBottom },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -315,21 +348,132 @@ export default function SettingsScreen() {
         {user && (
           <View style={styles.userCard}>
             <View style={styles.userAvatar}>
-              <Text style={styles.userAvatarText}>
+              <Text style={styles.userAvatarText} maxFontSizeMultiplier={FONT_SCALE.compact}>
                 {(user.email || 'U').charAt(0).toUpperCase()}
               </Text>
             </View>
             <View style={styles.userInfo}>
-              <Text style={styles.userName} numberOfLines={1}>
+              <Text style={styles.userName} numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE.normal}>
                 {user.email}
               </Text>
-              <Text style={styles.userRole}>Usuário Lira Tracker</Text>
+              <Text style={styles.userRole} maxFontSizeMultiplier={FONT_SCALE.compact}>
+                Usuário Lira Tracker
+              </Text>
             </View>
             <View style={styles.userBadge}>
-              <Text style={styles.userBadgeText}>Ativo</Text>
+              <Text style={styles.userBadgeText} maxFontSizeMultiplier={FONT_SCALE.compact}>
+                Ativo
+              </Text>
             </View>
           </View>
         )}
+
+        {/* ─── Seção Ícone dos Veículos (salvo no aparelho) ─── */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Car size={18} color={COLORS.black} />
+            <Text style={styles.sectionTitle}>Ícone dos veículos</Text>
+          </View>
+          <Text style={styles.sectionSubtitle}>
+            Escolha o formato de cada veículo no mapa e nas telas do app.
+          </Text>
+
+          <View style={styles.settingsCard}>
+            {loadingVehicles && vehicles.length === 0 ? (
+              <View style={styles.prefsLoading}>
+                <ActivityIndicator size="small" color={COLORS.primary} />
+              </View>
+            ) : vehicles.length === 0 ? (
+              <View style={styles.prefsLoading}>
+                <Text style={styles.emptyVehiclesText}>
+                  Nenhum veículo encontrado.
+                </Text>
+              </View>
+            ) : (
+              vehicles.map((veh, idx) => {
+                const vId = String(veh.id);
+                const currentType = getIcon(veh.id);
+                const isExpanded = expandedVehicleId === vId;
+
+                return (
+                  <View key={vId}>
+                    <TouchableOpacity
+                      style={styles.vehicleIconRow}
+                      activeOpacity={0.75}
+                      onPress={() =>
+                        setExpandedVehicleId((prev) => (prev === vId ? null : vId))
+                      }
+                    >
+                      <View style={styles.vehicleTypePreviewBox}>
+                        <VehicleTypeIcon
+                          type={currentType}
+                          size={20}
+                          color={COLORS.primary}
+                        />
+                      </View>
+
+                      <View style={styles.vehicleIconInfo}>
+                        <Text style={styles.vehicleIconPlate}>{veh.plate}</Text>
+                        <Text style={styles.vehicleIconModel} numberOfLines={1}>
+                          {veh.title || veh.model}
+                        </Text>
+                      </View>
+
+                      <View style={styles.vehicleIconCurrentChip}>
+                        <Text style={styles.vehicleIconCurrentText}>
+                          {getVehicleIconLabel(currentType)}
+                        </Text>
+                        {isExpanded ? (
+                          <ChevronUp size={15} color="#4B5563" />
+                        ) : (
+                          <ChevronDown size={15} color="#4B5563" />
+                        )}
+                      </View>
+                    </TouchableOpacity>
+
+                    {isExpanded && (
+                      <View style={styles.iconOptionsGrid}>
+                        {VEHICLE_ICON_OPTIONS.map((opt) => {
+                          const selected = currentType === opt.type;
+                          return (
+                            <TouchableOpacity
+                              key={opt.type}
+                              style={[
+                                styles.iconOptionBtn,
+                                selected && styles.iconOptionBtnActive,
+                              ]}
+                              activeOpacity={0.8}
+                              onPress={() => setIcon(veh.id, opt.type)}
+                            >
+                              <Image
+                                source={opt.topSprite}
+                                style={styles.iconOptionSprite}
+                                resizeMode="contain"
+                              />
+                              <Text
+                                style={[
+                                  styles.iconOptionLabel,
+                                  selected && styles.iconOptionLabelActive,
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {opt.label}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    )}
+
+                    {idx < vehicles.length - 1 && (
+                      <View style={styles.separator} />
+                    )}
+                  </View>
+                );
+              })
+            )}
+          </View>
+        </View>
 
         {/* ─── Seção Notificações (GET/PUT /notification-prefs) ─── */}
         <View style={styles.section}>
@@ -677,5 +821,94 @@ const styles = StyleSheet.create({
   batteryNoticeHighlight: {
     fontFamily: FONTS.semiBold,
     color: '#92400E',
+  },
+  emptyVehiclesText: {
+    fontFamily: FONTS.regular,
+    fontSize: 13,
+    color: '#6B7280',
+  },
+  vehicleIconRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    gap: 12,
+  },
+  vehicleTypePreviewBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: COLORS.primaryTint,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  vehicleIconInfo: {
+    flex: 1,
+  },
+  vehicleIconPlate: {
+    fontFamily: FONTS.bold,
+    fontSize: 14.5,
+    color: COLORS.black,
+    letterSpacing: 0.3,
+  },
+  vehicleIconModel: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    color: '#6B7280',
+    marginTop: 1,
+  },
+  vehicleIconCurrentChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F3F4F6',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  vehicleIconCurrentText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 12,
+    color: '#374151',
+  },
+  iconOptionsGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingBottom: 14,
+    paddingTop: 2,
+  },
+  iconOptionBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 2,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FAFAFA',
+    gap: 4,
+  },
+  iconOptionBtnActive: {
+    borderColor: COLORS.primary,
+    backgroundColor: COLORS.primaryTint,
+  },
+  iconOptionSprite: {
+    width: 34,
+    height: 34,
+  },
+  iconOptionLabel: {
+    fontFamily: FONTS.medium,
+    fontSize: 10.5,
+    color: '#4B5563',
+    textAlign: 'center',
+  },
+  iconOptionLabelActive: {
+    fontFamily: FONTS.bold,
+    color: COLORS.primaryDark,
   },
 });

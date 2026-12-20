@@ -16,7 +16,9 @@ import {
   PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
+import { VehicleIconProvider } from '../contexts/VehicleIconContext';
 import { BiometricsPromptModal } from '../components/BiometricsPromptModal';
+import { ThemeProvider, useTheme } from '../ui/theme/ThemeContext';
 import { COLORS } from '../constants/theme';
 import { api } from '../services/api';
 import {
@@ -35,7 +37,8 @@ if (Platform.OS === 'ios') {
 enableFreeze(false);
 
 function RootNavigation() {
-  const { session, isLoading, setHasActiveRentals } = useAuth();
+  const { session, isLoading, refreshProfile } = useAuth();
+  const { colors, themeName } = useTheme();
   const segments = useSegments();
   const router = useRouter();
 
@@ -90,9 +93,15 @@ function RootNavigation() {
 
     isCheckingRef.current = true;
 
-    api.getProfile(session.access_token)
+    refreshProfile(session.access_token)
       .then((profile) => {
-        setHasActiveRentals(Boolean(profile.has_active_rentals));
+        if (!profile) {
+          if (inAuth || currentSegment === 'index' || !currentSegment) {
+            router.replace('/(tabs)/vehicles');
+          }
+          if (userId) lastCheckedUserIdRef.current = userId;
+          return;
+        }
         const hasPendingKm =
           Array.isArray(profile.vehicles_pending_km) &&
           profile.vehicles_pending_km.length > 0;
@@ -116,15 +125,6 @@ function RootNavigation() {
           router.replace('/(tabs)/vehicles');
         }
 
-        if (userId) lastCheckedUserIdRef.current = userId;
-      })
-      .catch(() => {
-        // Se a chamada falhar ou não vier, mantém false por segurança
-        setHasActiveRentals(false);
-        // Em caso de erro de rede, deixa prosseguir normalmente
-        if (inAuth || currentSegment === 'index' || !currentSegment) {
-          router.replace('/(tabs)/vehicles');
-        }
         if (userId) lastCheckedUserIdRef.current = userId;
       })
       .finally(() => {
@@ -192,21 +192,22 @@ function RootNavigation() {
 
   if (isLoading) {
     return (
-      <View style={styles.loading}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
+      <View style={[styles.loading, { backgroundColor: colors.roseBg }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: COLORS.background }} collapsable={false}>
+    <View style={{ flex: 1, backgroundColor: colors.background }} collapsable={false}>
+      <StatusBar style={themeName === 'dark' ? 'light' : 'dark'} />
       {Platform.OS === 'ios' ? (
         <Slot />
       ) : (
         <Stack
           screenOptions={{
             headerShown: false,
-            contentStyle: { backgroundColor: COLORS.background },
+            contentStyle: { backgroundColor: colors.background },
             animation: 'none',
             freezeOnBlur: false,
           }}
@@ -254,10 +255,13 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <AuthProvider>
-          <StatusBar style="auto" />
-          <RootNavigation />
-        </AuthProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <VehicleIconProvider>
+              <RootNavigation />
+            </VehicleIconProvider>
+          </AuthProvider>
+        </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

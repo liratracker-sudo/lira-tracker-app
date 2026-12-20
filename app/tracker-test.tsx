@@ -26,7 +26,7 @@ import {
   Volume2,
   XCircle,
 } from 'lucide-react-native';
-import { COLORS, FONTS } from '../constants/theme';
+import { COLORS, FONTS, FONT_SCALE } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
 import {
   api,
@@ -90,6 +90,18 @@ export default function TrackerTestScreen() {
   const soundRef = useRef<Audio.Sound | null>(null);
   const speakSeqRef = useRef(0);
   const audioConfiguredRef = useRef(false);
+  const mountedRef = useRef(true);
+  const activeVehicleIdRef = useRef(activeVehicleId);
+  activeVehicleIdRef.current = activeVehicleId;
+  const actingRef = useRef<string | null>(null);
+  actingRef.current = acting;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const stopCurrentAudio = useCallback(async () => {
     try {
@@ -227,9 +239,12 @@ export default function TrackerTestScreen() {
   const fetchState = useCallback(
     async (silent = false) => {
       if (!token || !activeVehicleId) return;
+      if (silent && actingRef.current) return;
+      const targetId = activeVehicleId;
       try {
         if (!silent) setLoading(true);
-        const res = await api.getTrackerTest(token, activeVehicleId);
+        const res = await api.getTrackerTest(token, targetId);
+        if (!mountedRef.current || activeVehicleIdRef.current !== targetId) return;
 
         // If reopened from cold start while a running test had blocked_by_test=true,
         // mark that interrupted attempt as abandoned so the mandatory Desbloqueio pendente screen shows first.
@@ -242,19 +257,21 @@ export default function TrackerTestScreen() {
           resumeAbandonedSentRef.current = true;
           const abandoned = await api.postTrackerTest(token, {
             action: 'abandon',
-            vehicle_id: activeVehicleId,
+            vehicle_id: targetId,
           });
+          if (!mountedRef.current || activeVehicleIdRef.current !== targetId) return;
           setState(abandoned);
           return;
         }
 
         setState(res);
       } catch (e: any) {
+        if (!mountedRef.current || activeVehicleIdRef.current !== targetId) return;
         if (!silent) {
           setErrorBanner(e?.message || 'Não foi possível carregar o teste do rastreador.');
         }
       } finally {
-        if (!silent) setLoading(false);
+        if (mountedRef.current && !silent) setLoading(false);
       }
     },
     [token, activeVehicleId, resumeUnblock]
@@ -316,9 +333,8 @@ export default function TrackerTestScreen() {
   }, [effectiveNarration?.key, effectiveNarration?.text, speakFull]);
 
   const exitOrNextInQueue = useCallback(async () => {
-    try {
-      Speech.stop();
-    } catch {}
+    speakSeqRef.current++;
+    void stopCurrentAudio();
 
     if (isManual) {
       if (router.canGoBack()) router.back();
@@ -329,6 +345,7 @@ export default function TrackerTestScreen() {
     if (token) {
       try {
         const profile = await api.getProfile(token);
+        if (!mountedRef.current) return;
         if (profile.pending_unblock) {
           setForcePostKeyPrompt(false);
           setActiveVehicleId(profile.pending_unblock.vehicle_id);
@@ -348,7 +365,7 @@ export default function TrackerTestScreen() {
       }
     }
     router.replace('/(tabs)/vehicles');
-  }, [isManual, router, token]);
+  }, [isManual, router, token, stopCurrentAudio]);
 
   const sendAction = useCallback(
     async (
@@ -364,6 +381,43 @@ export default function TrackerTestScreen() {
       tag: string
     ) => {
       if (!token || !activeVehicleId) return;
+
+      // "Fazer depois": resposta imediata sem travar na fila de rede ou áudio
+      if (payload.action === 'postpone') {
+        setActing('postpone');
+        speakSeqRef.current++;
+        void stopCurrentAudio();
+        markTrackerTestPostponed(activeVehicleId);
+        void api
+          .postTrackerTest(token, {
+            action: 'postpone',
+            vehicle_id: activeVehicleId,
+          })
+          .catch(() => {});
+
+        if (isManual) {
+          if (router.canGoBack()) router.back();
+          else router.replace('/(tabs)/vehicles');
+          return;
+        }
+
+        const remaining = queue.filter(
+          (v) =>
+            String(v.vehicle_id) !== String(activeVehicleId) &&
+            !isTrackerTestPostponed(v.vehicle_id)
+        );
+        setQueue(remaining);
+        if (remaining.length > 0) {
+          setForcePostKeyPrompt(false);
+          setActing(null);
+          setActiveVehicleId(remaining[0]!.vehicle_id);
+          return;
+        }
+
+        router.replace('/(tabs)/vehicles');
+        return;
+      }
+
       setActing(tag);
       setErrorBanner(null);
       try {
@@ -371,22 +425,19 @@ export default function TrackerTestScreen() {
           ...payload,
           vehicle_id: activeVehicleId,
         } as any);
+        if (!mountedRef.current) return;
         setForcePostKeyPrompt(false);
         setState(res);
-
-        if (payload.action === 'postpone') {
-          markTrackerTestPostponed(activeVehicleId);
-          await exitOrNextInQueue();
-        }
       } catch (e: any) {
+        if (!mountedRef.current) return;
         const msg = e?.message || 'Não foi possível executar esta ação.';
         setErrorBanner(msg);
         speakFull(msg);
       } finally {
-        setActing(null);
+        if (mountedRef.current) setActing(null);
       }
     },
-    [token, activeVehicleId, exitOrNextInQueue, speakFull]
+    [token, activeVehicleId, isManual, queue, router, speakFull, stopCurrentAudio]
   );
 
   if (loading && !state) {
@@ -430,8 +481,20 @@ export default function TrackerTestScreen() {
         )}
 
         <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle}>Teste do Rastreador</Text>
-          <Text style={styles.headerSub} numberOfLines={1}>
+          <Text
+            style={styles.headerTitle}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+            maxFontSizeMultiplier={FONT_SCALE.normal}
+          >
+            Teste do Rastreador
+          </Text>
+          <Text
+            style={styles.headerSub}
+            numberOfLines={1}
+            maxFontSizeMultiplier={FONT_SCALE.normal}
+          >
             {plate}
             {modelLabel ? ` · ${modelLabel}` : ''}
           </Text>
@@ -439,6 +502,9 @@ export default function TrackerTestScreen() {
 
         <TouchableOpacity
           style={styles.speakBtn}
+          activeOpacity={0.75}
+          delayPressIn={0}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           onPress={() => {
             if (effectiveNarration?.text) speakFull(effectiveNarration.text);
           }}
@@ -448,6 +514,7 @@ export default function TrackerTestScreen() {
       </View>
 
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.scrollContent,
           { paddingBottom: Math.max(insets.bottom, 24) + 24 },
@@ -486,6 +553,7 @@ export default function TrackerTestScreen() {
                         color: '#FFFFFF',
                       },
                     ]}
+                    maxFontSizeMultiplier={FONT_SCALE.compact}
                   >
                     {i + 1}
                   </Text>
@@ -497,6 +565,9 @@ export default function TrackerTestScreen() {
                       },
                     ]}
                     numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                    maxFontSizeMultiplier={FONT_SCALE.compact}
                   >
                     {STEP_LABELS[s]}
                   </Text>
@@ -607,10 +678,10 @@ export default function TrackerTestScreen() {
             <View style={styles.cardIconPrimary}>
               <ShieldCheck size={28} color={COLORS.primary} />
             </View>
-            <Text style={styles.cardTitle}>
+            <Text style={styles.cardTitle} maxFontSizeMultiplier={FONT_SCALE.normal}>
               O equipamento está instalado em pós-chave?
             </Text>
-            <Text style={styles.cardBody}>
+            <Text style={styles.cardBody} maxFontSizeMultiplier={FONT_SCALE.normal}>
               • <Text style={styles.bold}>Sim:</Text> corte de energia ao desligar a chave é
               esperado e não interrompe o teste.{'\n'}• <Text style={styles.bold}>Não:</Text>{' '}
               qualquer corte de energia após iniciar interrompe e reinicia o teste.
@@ -619,34 +690,51 @@ export default function TrackerTestScreen() {
             <View style={styles.btnStack}>
               <TouchableOpacity
                 style={styles.primaryBtn}
+                activeOpacity={0.75}
+                delayPressIn={0}
                 disabled={!!acting}
                 onPress={() => sendAction({ action: 'start', post_key: true }, 'start_yes')}
               >
                 {acting === 'start_yes' ? (
                   <ActivityIndicator color={COLORS.onPrimary} />
                 ) : (
-                  <Text style={styles.primaryBtnText}>Sim</Text>
+                  <Text style={styles.primaryBtnText} maxFontSizeMultiplier={FONT_SCALE.compact}>
+                    Sim
+                  </Text>
                 )}
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.darkBtn}
+                activeOpacity={0.75}
+                delayPressIn={0}
                 disabled={!!acting}
                 onPress={() => sendAction({ action: 'start', post_key: false }, 'start_no')}
               >
                 {acting === 'start_no' ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.darkBtnText}>Não</Text>
+                  <Text style={styles.darkBtnText} maxFontSizeMultiplier={FONT_SCALE.compact}>
+                    Não
+                  </Text>
                 )}
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.ghostBtn}
+                activeOpacity={0.7}
+                delayPressIn={0}
+                hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }}
                 disabled={!!acting}
                 onPress={() => sendAction({ action: 'postpone' }, 'postpone')}
               >
-                <Text style={styles.ghostBtnText}>Fazer depois</Text>
+                {acting === 'postpone' ? (
+                  <ActivityIndicator size="small" color="#374151" />
+                ) : (
+                  <Text style={styles.ghostBtnText} maxFontSizeMultiplier={FONT_SCALE.compact}>
+                    Fazer depois
+                  </Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>
@@ -1071,10 +1159,19 @@ export default function TrackerTestScreen() {
             {!blockedByTest && (
               <TouchableOpacity
                 style={[styles.ghostBtn, { marginTop: 14 }]}
+                activeOpacity={0.7}
+                delayPressIn={0}
+                hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }}
                 disabled={!!acting}
                 onPress={() => sendAction({ action: 'postpone' }, 'postpone')}
               >
-                <Text style={styles.ghostBtnText}>Fazer depois</Text>
+                {acting === 'postpone' ? (
+                  <ActivityIndicator size="small" color="#374151" />
+                ) : (
+                  <Text style={styles.ghostBtnText} maxFontSizeMultiplier={FONT_SCALE.compact}>
+                    Fazer depois
+                  </Text>
+                )}
               </TouchableOpacity>
             )}
           </View>
@@ -1429,14 +1526,17 @@ const styles = StyleSheet.create({
     color: '#111827',
   },
   ghostBtn: {
-    height: 44,
-    borderRadius: 12,
+    minHeight: 46,
+    borderRadius: 14,
+    backgroundColor: '#F3F4F6',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
     justifyContent: 'center',
     alignItems: 'center',
   },
   ghostBtnText: {
     fontFamily: FONTS.semiBold,
-    fontSize: 14,
-    color: '#6B7280',
+    fontSize: 14.5,
+    color: '#374151',
   },
 });

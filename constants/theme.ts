@@ -2,12 +2,12 @@ export const COLORS = {
   black: '#0A0A0A',
   darkCard: '#141414',
   darkBorder: 'rgba(255, 255, 255, 0.08)',
-  primary: '#DC2626',
-  primaryDark: '#B91C1C',
-  primaryBright: '#EF4444',
-  primaryLight: '#FEE2E2',
-  primaryTint: '#FEF2F2',
-  primaryBorder: '#FCA5A5',
+  primary: '#E30613',
+  primaryDark: '#B8000F',
+  primaryBright: '#FF2B3A',
+  primaryLight: '#FFE9EA',
+  primaryTint: '#FFF5F5',
+  primaryBorder: '#F0D9DB',
   onPrimary: '#FFFFFF',
   background: '#F4F5F7',
   card: '#FFFFFF',
@@ -39,7 +39,14 @@ export const FONTS = {
 
 export const SIZES = {
   cardRadius: 20,
-  tabBarHeight: 76,
-  tabBarRadius: 28,
-  screenPaddingBottom: 110,
+  tabBarHeight: 72,
+  tabBarRadius: 26,
+  screenPaddingBottom: 24,
 };
+
+// Limite de escala de fonte para respeitar acessibilidade (Dynamic Type)
+// sem quebrar títulos, chips, botões e barra inferior em fontes ampliadas.
+export const FONT_SCALE = {
+  normal: 1.2,
+  compact: 1.1,
+} as const;

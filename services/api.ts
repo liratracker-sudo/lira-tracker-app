@@ -97,6 +97,9 @@ export interface Vehicle {
   plate: string;
   title: string;
   model: string;
+  map_icon?: string;
+  can_block?: boolean;
+  tracker_test_required?: boolean;
   client_name?: string;
   image_url?: string;
   image_source?: VehicleImageSource;
@@ -155,10 +158,56 @@ export interface RentalItem {
   km_driven_label: string;
   days: number;
   days_label: string;
+  daily_rate?: number | null;
+  deposit_amount?: number | null;
+  estimated_total?: number | null;
+  paid_amount?: number | null;
+  payment_status?: string | null;
+  pickup_label?: string | null;
+  dropoff_label?: string | null;
+  notes?: string | null;
   status: 'active' | 'late' | 'returned';
   status_label: string;
   late: boolean;
   raw?: any;
+}
+
+export interface AppAlertItem {
+  id: string;
+  type: string;
+  kind: 'velocidade' | 'cerca' | 'ignicao' | 'bateria' | 'risco' | 'violacao' | 'manutencao' | string;
+  title: string;
+  vehicle: string;
+  vehicle_id: string | null;
+  plate: string | null;
+  address: string;
+  time: string;
+  triggered_at: string;
+  detail: string;
+  level: 'critico' | 'atencao' | 'ok';
+  read: boolean;
+}
+
+export interface MileageBucket {
+  label: string;
+  km: number;
+}
+
+export interface MileageResponse {
+  period: 'today' | 'week' | 'month';
+  total_km: number;
+  buckets: MileageBucket[];
+  km_today_by_vehicle: Record<string, number>;
+}
+
+export interface CompanyBrand {
+  company_id: string;
+  name: string;
+  logo_url: string | null;
+  support_phone: string | null;
+  support_email: string | null;
+  custom_domain: string | null;
+  is_reseller: boolean;
 }
 
 export interface AnchorInfo {
@@ -358,6 +407,10 @@ export interface TrackerTestStateResponse {
 }
 
 export interface UserProfile {
+  role?: 'client' | 'driver' | 'staff';
+  email?: string | null;
+  user_name?: string | null;
+  can_block_vehicles?: boolean;
   onboarding_required: boolean;
   needs_nickname: boolean;
   vehicles_pending_km: PendingVehicleKm[];
@@ -366,6 +419,9 @@ export interface UserProfile {
   greeting?: string | null;
   nickname?: string | null;
   has_active_rentals: boolean;
+  rentals_enabled: boolean;
+  map_provider: 'mapbox' | 'google';
+  brand: CompanyBrand | null;
 }
 
 export interface NotificationPrefs {
@@ -376,6 +432,9 @@ export interface NotificationPrefs {
   maintenance: boolean;
   anchor: boolean;
   risk: boolean;
+  geofence: boolean;
+  low_battery: boolean;
+  speed_limit_kmh: number;
 }
 
 // ─── HTTP Helper ──────────────────────────────────────────────────────
@@ -406,16 +465,30 @@ async function request<T>(
   options: RequestInit = {}
 ): Promise<T> {
   const url = `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`;
-  const res = await fetch(url, {
-    ...options,
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...APP_ID_HEADER,
-      ...(options.headers as Record<string, string>),
-    },
-  });
+  const controller = !options.signal ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 15000) : null;
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...options,
+      signal: options.signal ?? controller?.signal,
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...APP_ID_HEADER,
+        ...(options.headers as Record<string, string>),
+      },
+    });
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new Error('Tempo limite de conexão esgotado. Tente novamente.');
+    }
+    throw err;
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
 
   if (res.status === 401) {
     // 401: Apaga a sessão local e volta para o login
@@ -587,6 +660,9 @@ export function normalizeVehicle(raw: any): Vehicle {
     plate: (raw.plate ?? raw.placa ?? raw.license_plate ?? '').toUpperCase(),
     title,
     model: raw.model ?? raw.modelo ?? raw.name ?? 'Veículo',
+    map_icon: raw.map_icon ?? 'car',
+    can_block: typeof raw.can_block === 'boolean' ? raw.can_block : true,
+    tracker_test_required: Boolean(raw.tracker_test_required),
     client_name: raw.client_name ?? raw.cliente ?? raw.client,
     image_url: raw.image_url ?? raw.foto ?? raw.photo,
     image_source: raw.image_source,
@@ -774,22 +850,23 @@ export function normalizeMaintenancePlan(
     };
   }
 
-  const interval_km = Number(raw.interval_km ?? raw.intervalo ?? 10000) || 10000;
+    // Se o backend retornou um objeto com id, retorne-o; se não, mantenha valor honesto
+  const interval_km = Number(raw.interval_km ?? raw.intervalo ?? 0) || 0;
   const rawRemaining = raw.remaining_km ?? raw.restante;
   const remaining_km =
     typeof rawRemaining === 'number' && !isNaN(rawRemaining)
       ? rawRemaining
-      : !isNaN(Number(rawRemaining))
+      : rawRemaining != null && rawRemaining !== '' && !isNaN(Number(rawRemaining))
       ? Number(rawRemaining)
-      : 1000;
+      : 0;
 
   let status: 'ok' | 'warning' | 'expired' = 'ok';
   let status_label = 'Em dia';
 
-  if (remaining_km <= 0) {
+  if (interval_km > 0 && remaining_km <= 0) {
     status = 'expired';
     status_label = 'Vencida';
-  } else if (remaining_km < interval_km * 0.25) {
+  } else if (interval_km > 0 && remaining_km < interval_km * 0.25) {
     status = 'warning';
     status_label = `Faltam ${remaining_km.toLocaleString('pt-BR')} km`;
   }
@@ -859,10 +936,11 @@ export function normalizeRental(raw: any): RentalItem {
       days = 1;
     }
   }
-  const days_label = `${days} ${days === 1 ? 'dia' : 'dias'}`;
+  const rawDaysLabel = typeof raw.days_label === 'string' && raw.days_label.trim() ? raw.days_label.trim() : null;
+  const days_label = rawDaysLabel ?? `${days} ${days === 1 ? 'dia' : 'dias'}`;
 
   // Estado: active | late | returned
-  const rawStatus = (raw.status ?? '').toLowerCase();
+  const rawStatus = (raw.status ?? raw.state ?? '').toLowerCase();
   const isLate = Boolean(raw.late ?? raw.atrasado ?? (rawStatus === 'late' || rawStatus === 'atrasado' || rawStatus === 'atrasada'));
   const isReturned = Boolean(raw.returned ?? (rawStatus === 'returned' || rawStatus === 'devolvido' || rawStatus === 'devolvida' || rawStatus === 'encerrado' || rawStatus === 'concluida'));
 
@@ -893,6 +971,14 @@ export function normalizeRental(raw: any): RentalItem {
     km_driven_label,
     days,
     days_label,
+    daily_rate: raw.daily_rate != null && Number(raw.daily_rate) > 0 ? Number(raw.daily_rate) : null,
+    deposit_amount: raw.deposit_amount != null ? Number(raw.deposit_amount) : null,
+    estimated_total: raw.estimated_total != null ? Number(raw.estimated_total) : null,
+    paid_amount: raw.paid_amount != null ? Number(raw.paid_amount) : null,
+    payment_status: raw.payment_status ?? null,
+    pickup_label: raw.pickup_label ?? started_at_formatted,
+    dropoff_label: raw.dropoff_label ?? expected_end_at_formatted,
+    notes: raw.notes ?? null,
     status,
     status_label,
     late: isLate,
@@ -1185,10 +1271,10 @@ export const api = {
 
       return {
         id: raw.id ?? String(Math.random()),
-        title: raw.title ?? `Mensalidade — ${raw.reference ?? 'Lira Tracker'}`,
+        title: raw.title ?? (raw.reference ? `Mensalidade — ${raw.reference}` : 'Mensalidade'),
         reference: raw.reference ?? raw.mes ?? '',
         amount: Number(raw.amount ?? raw.valor ?? 0),
-        due_date: raw.due_date ?? raw.vencimento ?? new Date().toISOString(),
+        due_date: raw.due_date ?? raw.vencimento ?? '',
         status,
         status_label,
         pix_code: raw.pix_code ?? raw.pix ?? raw.copia_e_cola ?? null,
@@ -1271,25 +1357,95 @@ export const api = {
   async getNotificationPrefs(token: string): Promise<NotificationPrefs> {
     const data = await request<any>('/notification-prefs', token);
     const root = data?.data ?? data?.preferences ?? data ?? {};
+    const lim = Number(root.speed_limit_kmh ?? root.speed_limit ?? 80);
 
     return {
-      ignition_on: Boolean(root.ignition_on),
-      ignition_off: Boolean(root.ignition_off),
-      speed: Boolean(root.speed ?? root.overspeed),
-      power: Boolean(root.power ?? root.power_cut),
-      maintenance: Boolean(root.maintenance),
-      anchor: Boolean(root.anchor),
-      risk: Boolean(root.risk),
+      ignition_on: root.ignition_on !== false,
+      ignition_off: root.ignition_off !== false,
+      speed: (root.speed ?? root.overspeed) !== false,
+      power: (root.power ?? root.power_cut) !== false,
+      maintenance: root.maintenance !== false,
+      anchor: root.anchor !== false,
+      risk: root.risk !== false,
+      geofence: root.geofence !== false,
+      low_battery: root.low_battery !== false,
+      speed_limit_kmh: Number.isFinite(lim) && lim >= 30 && lim <= 220 ? Math.round(lim) : 80,
     };
   },
 
   async updateNotificationPrefs(
     token: string,
     partial: Partial<NotificationPrefs>
-  ): Promise<any> {
-    return request('/notification-prefs', token, {
+  ): Promise<NotificationPrefs> {
+    const data = await request<any>('/notification-prefs', token, {
       method: 'PUT',
       body: JSON.stringify(partial),
+    });
+    const root = data?.data ?? data?.preferences ?? data ?? {};
+    const lim = Number(root.speed_limit_kmh ?? root.speed_limit ?? partial.speed_limit_kmh ?? 80);
+    return {
+      ignition_on: root.ignition_on !== false,
+      ignition_off: root.ignition_off !== false,
+      speed: (root.speed ?? root.overspeed) !== false,
+      power: (root.power ?? root.power_cut) !== false,
+      maintenance: root.maintenance !== false,
+      anchor: root.anchor !== false,
+      risk: root.risk !== false,
+      geofence: root.geofence !== false,
+      low_battery: root.low_battery !== false,
+      speed_limit_kmh: Number.isFinite(lim) && lim >= 30 && lim <= 220 ? Math.round(lim) : 80,
+    };
+  },
+
+  // ── Alertas ─────────────────────────────────────────────────────
+  async getAlerts(
+    token: string,
+    period: 'today' | 'week' = 'today'
+  ): Promise<{ alerts: AppAlertItem[]; unread_count: number }> {
+    const data = await request<any>(`/alerts?period=${period}`, token);
+    const alerts: AppAlertItem[] = Array.isArray(data?.alerts) ? data.alerts : [];
+    const unread_count =
+      typeof data?.unread_count === 'number'
+        ? data.unread_count
+        : alerts.filter((a) => !a.read).length;
+    return { alerts, unread_count };
+  },
+
+  // ── Quilometragem ───────────────────────────────────────────────
+  async getMileage(
+    token: string,
+    period: 'today' | 'week' | 'month' = 'week',
+    vehicleId?: string | number
+  ): Promise<MileageResponse> {
+    const q = new URLSearchParams({ period });
+    if (vehicleId !== undefined && vehicleId !== null && String(vehicleId)) {
+      q.set('vehicle_id', String(vehicleId));
+    }
+    const data = await request<any>(`/mileage?${q.toString()}`, token);
+    return {
+      period: data?.period ?? period,
+      total_km: Number(data?.total_km) || 0,
+      buckets: Array.isArray(data?.buckets) ? data.buckets : [],
+      km_today_by_vehicle:
+        data?.km_today_by_vehicle && typeof data.km_today_by_vehicle === 'object'
+          ? data.km_today_by_vehicle
+          : {},
+    };
+  },
+
+  // ── Hodômetro ───────────────────────────────────────────────────
+  async setOdometer(
+    token: string,
+    vehicleId: string | number,
+    odometerKm: number
+  ): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>('/maintenance', token, {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'set_odometer',
+        vehicle_id: String(vehicleId),
+        odometer_km: Math.max(0, Math.round(odometerKm)),
+      }),
     });
   },
 
@@ -1316,7 +1472,32 @@ export const api = {
       : [];
     const rawPendingUnblock = data.pending_unblock ?? null;
 
+    const rawBrand = data.brand ?? null;
+    const brand: CompanyBrand | null =
+      rawBrand && typeof rawBrand === 'object'
+        ? {
+            company_id: String(rawBrand.company_id ?? ''),
+            name: String(rawBrand.name ?? ''),
+            logo_url: rawBrand.logo_url ?? null,
+            support_phone: rawBrand.support_phone ?? null,
+            support_email: rawBrand.support_email ?? null,
+            custom_domain: rawBrand.custom_domain ?? null,
+            is_reseller: Boolean(rawBrand.is_reseller),
+          }
+        : null;
+
+    const rentals_enabled = Boolean(
+      data.rentals_enabled ?? raw?.rentals_enabled ?? has_active_rentals
+    );
+
+    const map_provider: 'mapbox' | 'google' =
+      data.map_provider === 'google' ? 'google' : 'mapbox';
+
     return {
+      role: data.role ?? 'client',
+      email: data.email ?? null,
+      user_name: data.user_name ?? data.nickname ?? null,
+      can_block_vehicles: typeof data.can_block_vehicles === 'boolean' ? data.can_block_vehicles : true,
       onboarding_required: Boolean(data.onboarding_required ?? data.needs_onboarding ?? false),
       needs_nickname: Boolean(data.needs_nickname ?? data.require_nickname ?? false),
       vehicles_pending_km: pending.map((v: any) => ({
@@ -1346,6 +1527,9 @@ export const api = {
       greeting: data.greeting ?? data.saudacao ?? null,
       nickname: data.nickname ?? data.apelido ?? null,
       has_active_rentals,
+      rentals_enabled,
+      map_provider,
+      brand,
     };
   },
 
@@ -1377,7 +1561,32 @@ export const api = {
       : [];
     const rawPendingUnblock = data.pending_unblock ?? null;
 
+    const rawBrand = data.brand ?? null;
+    const brand: CompanyBrand | null =
+      rawBrand && typeof rawBrand === 'object'
+        ? {
+            company_id: String(rawBrand.company_id ?? ''),
+            name: String(rawBrand.name ?? ''),
+            logo_url: rawBrand.logo_url ?? null,
+            support_phone: rawBrand.support_phone ?? null,
+            support_email: rawBrand.support_email ?? null,
+            custom_domain: rawBrand.custom_domain ?? null,
+            is_reseller: Boolean(rawBrand.is_reseller),
+          }
+        : null;
+
+    const rentals_enabled = Boolean(
+      data.rentals_enabled ?? raw?.rentals_enabled ?? has_active_rentals
+    );
+
+    const map_provider: 'mapbox' | 'google' =
+      data.map_provider === 'google' ? 'google' : 'mapbox';
+
     return {
+      role: data.role ?? 'client',
+      email: data.email ?? null,
+      user_name: data.user_name ?? data.nickname ?? null,
+      can_block_vehicles: typeof data.can_block_vehicles === 'boolean' ? data.can_block_vehicles : true,
       onboarding_required: Boolean(data.onboarding_required ?? data.needs_onboarding ?? false),
       needs_nickname: Boolean(data.needs_nickname ?? data.require_nickname ?? false),
       vehicles_pending_km: pending.map((v: any) => ({
@@ -1407,6 +1616,9 @@ export const api = {
       greeting: data.greeting ?? data.saudacao ?? null,
       nickname: data.nickname ?? data.apelido ?? null,
       has_active_rentals,
+      rentals_enabled,
+      map_provider,
+      brand,
     };
   },
 
